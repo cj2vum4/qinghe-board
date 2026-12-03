@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173a63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>青禾食品經營看板</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+// ===== 設定區 =====
+const SETTINGS = {
+  company: "青禾食品",
+  board: "qinghe-board-x4p9",
+  metrics: [
+    { id: "m1", name: "今日出貨達成率", unit: "%", target: 100, redLine: 90, higherIsBetter: true },
+    { id: "m2", name: "準時出貨率", unit: "%", target: 95, redLine: 90, higherIsBetter: true },
+    { id: "m3", name: "產品良率", unit: "%", target: 98, redLine: 96, higherIsBetter: true }
+  ]
+};
+const APP_VERSION = "1";
+// ==================
+</script>
+<style>
+body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#eef1f5;color:#1c2430}
+.top{background:#173a63;color:#fff;padding:12px 16px;display:flex;align-items:center;position:sticky;top:0;z-index:3}
+.top h1{margin:0;font-size:21px;flex:1}.top .sub{font-size:12px;opacity:.8}
+.top button{background:#ffffff26;border:0;color:#fff;font-size:16px;padding:8px 12px;border-radius:10px}
+#modebar{padding:10px 16px;font-size:15px}
+.m-local{background:#e6e9ee}.m-web{background:#fff1c7}.m-cloud{background:#d9f3e5}
+#view{padding:14px 14px 90px;max-width:620px;margin:auto}
+.total{background:#fff;border-radius:14px;padding:14px;font-size:22px;font-weight:bold;margin-bottom:12px}
+.mcard{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:12px;border-left:10px solid #2e9e5b}
+.mcard.yellow{border-left-color:#e6a400}.mcard.red{border-left-color:#d63031}
+.mname{display:flex;justify-content:space-between;font-size:17px}
+.light{color:#fff;border-radius:20px;padding:2px 12px;font-size:15px;background:#2e9e5b}
+.yellow .light{background:#e6a400}.red .light{background:#d63031}
+.num{font-size:48px;font-weight:bold}.num small{font-size:20px;color:#666}
+.small{font-size:14px;color:#5d6673;margin:2px 0}
+.who{font-weight:bold;color:#1c2430}
+svg{width:100%;height:60px}
+form{background:#fff;border-radius:16px;padding:16px}
+label{display:block;font-weight:bold;margin:12px 0 6px}
+select,input{width:100%;box-sizing:border-box;font-size:19px;padding:12px;border:1px solid #ccd;border-radius:10px}
+.send{width:100%;margin-top:16px;font-size:20px;padding:14px;border:0;border-radius:12px;background:#173a63;color:#fff}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #dde}
+.tabs a{flex:1;text-align:center;padding:12px 0;color:#667;text-decoration:none;font-size:15px}.tabs a.on{color:#173a63;font-weight:bold}
+#qrbox{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:9}
+#qrbox .in{background:#fff;border-radius:16px;padding:16px;width:min(90vw,360px);text-align:center}
+#qrbox img{width:100%}.qrtabs{display:flex;gap:6px;margin-bottom:8px}.qrtabs button{flex:1;padding:8px;border:1px solid #ccd;border-radius:8px;background:#fff;font-size:15px}
+.qrtabs button.on{background:#173a63;color:#fff}
+.qrurl{font-size:12px;word-break:break-all;color:#667}.qrtip{margin-top:8px;font-size:14px;background:#f3f4f7;border-radius:8px;padding:8px}
+#msg{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;display:none}
+</style>
+</head>
+<body>
+<div class="top"><div style="flex:1"><h1 id="ttl"></h1><div class="sub" id="upd"></div></div><button id="qrbtn">QR</button></div>
+<div id="modebar"></div>
+<div id="view"></div>
+<div class="tabs"><a href="?" id="tab-home">📊 看板</a><a href="?view=input" id="tab-input">✏️ 回報數字</a></div>
+<div id="qrbox"><div class="in"><div class="qrtabs"><button data-k="0">看板本身</button><button data-k="1">回報數字</button></div><img id="qrimg" alt=""><div class="qrurl" id="qrurl"></div><div class="qrtip" id="qrtip"></div><button class="send" onclick="qrbox.style.display='none'">關閉</button></div></div>
+<div id="msg"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+const MODE_TEXT = {
+  local: ["💻 本機檔案", "只在這台電腦。別人、你的手機都打不開。", "這是你電腦裡的檔案位置，手機掃了打不開。要放上網才行。"],
+  web: ["🌐 已放上網", "大家都打得開；但回報的數字只存在『那一支手機』，別人看不到。", "大家都打得開；但現在回報的數字只存在對方的手機，你的看板看不到。"],
+  cloud: ["🔄 已接雲端資料庫", "大家的回報都存進同一個資料庫，10 秒內同步。", "回報會存進雲端資料庫，你的看板 10 秒內更新。"]
+};
+const isFile = location.protocol === "file:";
+const view = new URLSearchParams(location.search).get("view") || "home";
+let mode = "local", cfg = null, cfgText = "", rows = [];
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayOffset = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
+const h = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function flash(t) { msg.textContent = t; msg.style.display = "block"; setTimeout(() => msg.style.display = "none", 2500); }
+
+async function getConfig() {
+  if (isFile) return "";
+  try { const r = await fetch("config.json?t=" + Date.now(), { cache: "no-store" }); return r.ok ? await r.text() : ""; } catch (e) { return ""; }
+}
+function sampleValue(m, idx, day) {
+  const days = Math.floor(Date.parse(day + "T00:00:00Z") / 86400000);
+  const k = 0.35 + 0.45 * Math.sin(days * 1.7 + idx * 2.1);
+  const gap = (m.target - m.redLine) * k;
+  return Math.round((m.higherIsBetter ? m.target - gap : m.target + gap) * 10) / 10;
+}
+function lightOf(m, v) {
+  if (m.higherIsBetter ? v < m.redLine : v > m.redLine) return "red";
+  if (m.higherIsBetter ? v >= m.target : v <= m.target) return "green";
+  return "yellow";
+}
+const localKey = "board:" + SETTINGS.board;
+async function loadRows() {
+  if (mode === "cloud") {
+    const r = await fetch(`${cfg.supabaseUrl}/rest/v1/readings?select=metric,value,reporter,day,created_at&board=eq.${encodeURIComponent(SETTINGS.board)}&day=gte.${dayOffset(13)}&order=created_at`,
+      { headers: { apikey: cfg.supabaseKey, "Content-Type": "application/json" }, cache: "no-store" });
+    if (!r.ok) throw new Error(r.status + " " + await r.text());
+    rows = await r.json();
+  } else {
+    rows = JSON.parse(localStorage.getItem(localKey) || "[]");
+  }
+}
+async function saveRow(row) {
+  if (mode === "cloud") {
+    const r = await fetch(`${cfg.supabaseUrl}/rest/v1/readings`, { method: "POST", headers: { apikey: cfg.supabaseKey, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(row) });
+    if (!r.ok) throw new Error(r.status + " " + await r.text());
+  } else {
+    const list = JSON.parse(localStorage.getItem(localKey) || "[]");
+    list.push(Object.assign({ created_at: new Date().toISOString() }, row));
+    localStorage.setItem(localKey, JSON.stringify(list));
+  }
+}
+function lineChart(m, pts) {
+  const vals = pts.map(p => p.v).concat([m.target, m.redLine]); const lo = Math.min(...vals), hi = Math.max(...vals);
+  const X = i => 4 + i * 292 / 13, Y = v => 56 - (v - lo) / ((hi - lo) || 1) * 52;
+  return `<svg viewBox="0 0 300 60" preserveAspectRatio="none"><line x1="0" x2="300" y1="${Y(m.target)}" y2="${Y(m.target)}" stroke="#2e9e5b" stroke-dasharray="4"/><line x1="0" x2="300" y1="${Y(m.redLine)}" y2="${Y(m.redLine)}" stroke="#d63031" stroke-dasharray="4"/><polyline fill="none" stroke="#173a63" stroke-width="2.5" points="${pts.map((p, i) => X(i) + "," + Y(p.v)).join(" ")}"/></svg>`;
+}
+function renderHome() {
+  let red = 0;
+  const cards = SETTINGS.metrics.map((m, idx) => {
+    const pts = [];
+    for (let n = 13; n >= 0; n--) {
+      const day = dayOffset(n), got = rows.filter(r => r.metric === m.id && r.day === day);
+      const last = got[got.length - 1];
+      pts.push(last ? { v: Number(last.value), r: last } : { v: sampleValue(m, idx, day) });
+    }
+    const now = pts[13], light = lightOf(m, now.v); if (light === "red") red++;
+    const diff = Math.round((now.v - pts[12].v) * 10) / 10;
+    const lt = { red: "紅燈", yellow: "黃燈", green: "綠燈" }[light];
+    const who = now.r ? `<p class="small who">${h(now.r.reporter)} ${new Date(now.r.created_at).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })} 回報</p>` : `<p class="small">今天還沒有人回報（顯示範例數字）</p>`;
+    return `<div class="mcard ${light}"><div class="mname"><span>${h(m.name)}</span><span class="light">${lt}</span></div><div class="num">${now.v}<small>${h(m.unit)}</small></div>${who}<p class="small">目標 ${m.target}${m.unit}｜紅燈：${m.higherIsBetter ? "低於" : "高於"} ${m.redLine}${m.unit}｜比昨天 ${diff > 0 ? "+" : ""}${diff}</p>${lineChart(m, pts)}</div>`;
+  }).join("");
+  document.getElementById("view").innerHTML = `<div class="total">今天有 ${red} 個紅燈</div>` + cards;
+}
+function renderInput() {
+  document.getElementById("view").innerHTML = `<form id="f"><label>哪一個數字</label><select name="metric">${SETTINGS.metrics.map(m => `<option value="${m.id}">${h(m.name)}（${h(m.unit)}）</option>`).join("")}</select>
+<label>今天的數值</label><input name="value" type="number" step="any" inputmode="decimal" required><label>你的名字</label><input name="reporter" required>
+<button class="send">送出</button><p class="small">${mode === "cloud" ? "數字會存進雲端資料庫，董事長的看板 10 秒內更新。" : "現在還沒接雲端：數字只會存在這支手機（這台電腦）。"}</p></form>`;
+  const f = document.getElementById("f");
+  f.reporter.value = localStorage.getItem("reporter") || "";
+  f.onsubmit = async e => {
+    e.preventDefault(); localStorage.setItem("reporter", f.reporter.value);
+    try { await saveRow({ board: SETTINGS.board, metric: f.metric.value, value: Number(f.value.value), reporter: f.reporter.value, day: ymd(new Date()) }); flash(mode === "cloud" ? "已送出！" : "已存在這支手機（還沒接雲端）"); f.value.value = ""; }
+    catch (err) { flash("送出失敗：" + err.message); }
+  };
+}
+async function refresh() {
+  try { await loadRows(); if (view === "home") renderHome(); upd.textContent = `更新於 ${new Date().toLocaleTimeString("zh-TW")}｜第 ${APP_VERSION} 版`; }
+  catch (e) { upd.textContent = "讀取失敗：" + e.message; }
+}
+function openQR(k) {
+  const base = location.href.split(/[?#]/)[0], url = k ? base + "?view=input" : base;
+  const q = qrcode(0, "M"); q.addData(url); q.make(); qrimg.src = q.createDataURL(8, 2);
+  qrurl.textContent = url; qrtip.textContent = MODE_TEXT[mode][2];
+  document.querySelectorAll(".qrtabs button").forEach(b => b.classList.toggle("on", +b.dataset.k === k));
+  qrbox.style.display = "flex";
+}
+async function checkNew() {
+  try {
+    const t = await (await fetch(location.pathname + "?vcheck=" + Date.now(), { cache: "no-store" })).text();
+    const v = (t.match(/APP_VERSION\s*=\s*"([^"]+)"/) || [])[1];
+    const c = await getConfig();
+    if ((v && v !== APP_VERSION) || c !== cfgText) {
+      flash("有新版，3 秒後自動更新");
+      setTimeout(() => { const p = new URLSearchParams(location.search); p.set("v", Date.now().toString(36)); location.replace(location.pathname + "?" + p); }, 3000);
+    }
+  } catch (e) {}
+}
+(async () => {
+  ttl.textContent = SETTINGS.company + "經營看板";
+  const cv = document.createElement("canvas"); cv.width = cv.height = 180; const g = cv.getContext("2d");
+  g.fillStyle = "#173a63"; g.fillRect(0, 0, 180, 180); g.fillStyle = "#fff"; g.font = "bold 110px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(SETTINGS.company[0], 90, 98);
+  const ln = document.createElement("link"); ln.rel = "apple-touch-icon"; ln.href = cv.toDataURL(); document.head.appendChild(ln);
+  if (!isFile) {
+    cfgText = await getConfig(); mode = "web";
+    try { const c = cfgText && JSON.parse(cfgText); if (c && c.supabaseUrl && c.supabaseKey) { cfg = c; mode = "cloud"; } } catch (e) {}
+  }
+  modebar.className = "m-" + mode; modebar.innerHTML = `<b>${MODE_TEXT[mode][0]}</b>　${MODE_TEXT[mode][1]}`;
+  document.getElementById(view === "input" ? "tab-input" : "tab-home").classList.add("on");
+  qrbtn.onclick = () => openQR(0);
+  document.querySelectorAll(".qrtabs button").forEach(b => b.onclick = () => openQR(+b.dataset.k));
+  await refresh();
+  if (view === "input") renderInput();
+  setInterval(() => { if (view === "home") refresh(); }, 10000);
+  if (!isFile) setInterval(checkNew, 30000);
+})();
+</script>
+</body>
+</html>
